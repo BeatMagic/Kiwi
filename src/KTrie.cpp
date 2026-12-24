@@ -325,8 +325,10 @@ namespace kiwi
 		for (size_t i = 1; i < size; ++i)
 		{
 			const bool hasSpace = spaceIdxFirst[i] - spaceIdxFirst[i - 1] > 1;
-			if (hasSpace && form[i + spaceOffset] != u' ') ++n;
-			spaceOffset += form[i + spaceOffset] == u' ' ? 1 : 0;
+			// a typo can make the text longer than the form it stands for
+			const bool formHasSpace = i + spaceOffset < form.size() && form[i + spaceOffset] == u' ';
+			if (hasSpace && !formHasSpace) ++n;
+			spaceOffset += formHasSpace ? 1 : 0;
 		}
 		return n;
 	}
@@ -1034,6 +1036,7 @@ public:
 	bool hasFormAlready(size_t multipliedStartPos, size_t multipliedEndPos) const
 	{
 		const auto scanStart = max(endPosMap[multipliedEndPos].first, (uint32_t)1), scanEnd = endPosMap[multipliedEndPos].second;
+		if (scanStart >= scanEnd) return false; // an unused entry holds -1, out of any iterator's range
 		return any_of(out.begin() + scanStart, out.begin() + scanEnd, [&](const KGraphNode& g)
 		{
 			const size_t startPos = g.endPos - ((g.uform.empty() ? g.form->sizeWithoutSpace() : g.uform.size()) << posMultiplierBit);
@@ -1045,6 +1048,7 @@ public:
 	{
 		if (pos >= nsToPos.size()) return make_pair(false, false);
 		const auto scanStart = endPosMap[pos << posMultiplierBit].first, scanEnd = endPosMap[pos << posMultiplierBit].second;
+		if (scanStart >= scanEnd) return make_pair(false, false);
 		bool zCodaFollowable = false, zSiotFollowable = false;
 		for (auto it = out.begin() + scanStart; it != out.begin() + scanEnd; ++it)
 		{
@@ -1135,7 +1139,7 @@ public:
 			}
 
 			size_t spaceErrors = 0;
-			if ((spaceErrors = countSpaceErrors(cand.form->form, &nsToPos[nBegin], &nsToPos[nEnd])) <= spaceTolerance)
+			if ((spaceErrors = countSpaceErrors(cand.form->form, nsToPos.data() + nBegin, nsToPos.data() + nEnd)) <= spaceTolerance)
 			{
 				//if (!cand.form->numSpaces && lengthWithSpaces > formSizeWithTypos) spaceErrors = lengthWithSpaces - formSizeWithTypos; // 오타교정과 섞여있을 경우 spaceErrors 계산 고도화 필요.
 				const size_t nBeginWithCT = startContinualTypoIdx ? (nBegin << posMultiplierBit) + startContinualTypoIdx : nBegin << posMultiplierBit;

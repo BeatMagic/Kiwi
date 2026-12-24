@@ -1582,7 +1582,7 @@ namespace kiwi
 					else
 					{
 						copy(getContextEmb(contextId), getContextEmb(contextId) + header.dim, &inputEmbBuf[uniqInputSize * header.dim]);
-						fill(&resultBuf[uniqInputSize * uniqOutputSize], &resultBuf[(uniqInputSize + 1) * uniqOutputSize], getContextBias(contextId));
+						fill(resultBuf.data() + uniqInputSize * uniqOutputSize, resultBuf.data() + (uniqInputSize + 1) * uniqOutputSize, getContextBias(contextId));
 					}
 					uniqInputSize++;
 				}

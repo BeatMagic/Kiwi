@@ -15,6 +15,7 @@ Based on upstream v0.26.0.
 - **mimalloc off by default**: under memory pressure on Windows it wrote past committed pages while loading a model and crashed Studio at launch. With the `cong` model, load and analysis time are the same without it.
 - **SSE2 without POPCNT**: `src/search.cpp` counts bits in software on the SSE2 paths, because MSVC's `__popcnt` always emits POPCNT.
 - **Read past `wordPositions`**: an empty token at the end of the input has `position == str.size()`. Upstream v0.26.0 still reads one element past the end.
+- **Container bounds in `KTrie.cpp` and `CoNgramModel.cpp`**: upstream forms out-of-range iterators and element addresses that a release build never reads. MSVC's debug containers abort on them, so its Debug DLL stopped on the first analysis. A macOS build with `-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG -D_LIBCPP_ABI_BOUNDED_ITERATORS_IN_VECTOR` finds the same places.
 - **Debug builds are optimized** (`-O2`): unoptimized Kiwi is unusably slow.
 
 Upstream fixed UTF-8 model paths on Windows itself in v0.23.2; v0.22.2 had regressed them, so check them on every upgrade.
