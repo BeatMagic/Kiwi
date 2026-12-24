@@ -12,7 +12,7 @@ project(kiwi VERSION 0.26.0 DESCRIPTION "Kiwi, Korean Intelligent Word Identifie
 set ( CMAKE_CXX_STANDARD 17 )
 set ( CMAKE_VERBOSE_MAKEFILE true )
 
-option(KIWI_USE_MIMALLOC  "Use mimalloc for faster memory allocation" ON)
+option(KIWI_USE_MIMALLOC  "Use mimalloc for faster memory allocation" OFF)
 option(KIWI_USE_CPUINFO  "Use cpuinfo for dynamic CPU dispatching" ON)
 option(KIWI_BUILD_DYNAMIC  "Build dynamic library" ON)
 option(KIWI_BUILD_CLI  "Build CLI tool" ON)
@@ -151,7 +151,7 @@ if (AVX_VNNI_SUPPORTED)
 endif()
 
 if(MSVC)
-  set ( CMAKE_C_FLAGS_DEBUG "-DDEBUG -DC_FLAGS -Zi -Od /utf-8 /bigobj" )
+  set ( CMAKE_C_FLAGS_DEBUG "-DDEBUG -DC_FLAGS -Zi -O2 -Ob2 /utf-8 /bigobj" )
   set ( CMAKE_CXX_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}" )
 
   set ( CMAKE_C_FLAGS_RELEASE "-DNDEBUG -DRELEASE -DC_FLAGS -O2 -Oi -Gy /utf-8 /bigobj -DKIWI_USE_BTREE" )
@@ -165,7 +165,7 @@ else()
     link_libraries ( pthread )
   endif()
 
-  set ( CMAKE_C_FLAGS_DEBUG "-DDEBUG -DC_FLAGS -g3 -O0" )
+  set ( CMAKE_C_FLAGS_DEBUG "-DDEBUG -DC_FLAGS -g3 -O2" )
   set ( CMAKE_CXX_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}" )
   set ( CMAKE_EXE_LINKER_FLAGS_DEBUG "-DDEBUG -DLINKER_FLAGS" )
 

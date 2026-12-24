@@ -784,7 +784,7 @@ namespace kiwi
 				}
 
 				// Token의 시작위치(position)을 이용해 Token이 포함된 어절번호(wordPosition)를 얻음
-				token.wordPosition = wordPositions[token.position];
+				token.wordPosition = wordPositions[std::min((size_t)token.position, wordPositions.size() - 1)]; // an empty token can sit at the very end
 				prevMorph = s.morph->kform;
 			}
 			rarr.erase(joinAffixTokens(rarr.begin(), rarr.end(), matchOptions), rarr.end());
