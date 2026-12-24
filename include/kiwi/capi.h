@@ -10,19 +10,14 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "DllApiExport.h"
 #include "Macro.h"
 
 #define KIWIERR_FAIL -1
 #define KIWIERR_INVALID_HANDLE -2
 #define KIWIERR_INVALID_INDEX -3
 
-#if !defined(DLL_EXPORT)
-#define DECL_DLL
-#elif defined(_MSC_VER)
-#define DECL_DLL __declspec(dllexport)
-#elif defined(__GNUC__)
-#define DECL_DLL __attribute__((visibility("default")))
-#endif
+#define DECL_DLL KIWI_API
 
 typedef struct kiwi_s* kiwi_h;
 typedef struct kiwi_builder* kiwi_builder_h;

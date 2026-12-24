@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.12)
 
+# The MSVC runtime comes from CMAKE_MSVC_RUNTIME_LIBRARY (default /MD, /MDd), never from a hard-coded /MT:
+# the DLL has to share the CRT of the process that loads it.
+if(POLICY CMP0091)
+  cmake_policy(SET CMP0091 NEW)
+endif()
+set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+
 project(kiwi VERSION 0.26.0 DESCRIPTION "Kiwi, Korean Intelligent Word Identifier")
 
 set ( CMAKE_CXX_STANDARD 17 )
@@ -7,7 +14,6 @@ set ( CMAKE_VERBOSE_MAKEFILE true )
 
 option(KIWI_USE_MIMALLOC  "Use mimalloc for faster memory allocation" ON)
 option(KIWI_USE_CPUINFO  "Use cpuinfo for dynamic CPU dispatching" ON)
-option(KIWI_STATIC_WITHOUT_MT  "Use /MT Option in building kiwi_static" OFF)
 option(KIWI_BUILD_DYNAMIC  "Build dynamic library" ON)
 option(KIWI_BUILD_CLI  "Build CLI tool" ON)
 option(KIWI_BUILD_EVALUATOR  "Build Evaluator" ON)
@@ -130,15 +136,6 @@ if(KIWI_USE_CPUINFO)
   add_subdirectory( third_party/cpuinfo )
 
   set ( ADDITIONAL_FLAGS ${ADDITIONAL_FLAGS} "-DKIWI_USE_CPUINFO" )
-
-  if(MSVC)
-    target_compile_options("cpuinfo" PUBLIC
-      /MT
-    )
-    target_compile_options("cpuinfo_internals" PUBLIC
-      /MT
-    )
-  endif()
 
   set ( CPUINFO_OBJECTS_STATIC 
     $<TARGET_OBJECTS:cpuinfo_internals>
@@ -279,6 +276,7 @@ if(KIWI_BUILD_DYNAMIC)
 endif()
 
 target_compile_options("${PROJECT_NAME}_static" PRIVATE "${ADDITIONAL_FLAGS}")
+target_compile_definitions("${PROJECT_NAME}_static" PUBLIC KIWI_STATIC)
 
 #target_link_libraries("${PROJECT_NAME}_static" cpuinfo_internals)
 #target_link_libraries("${PROJECT_NAME}" cpuinfo)
@@ -314,35 +312,6 @@ if (KIWI_BUILD_MODEL_BUILDER)
   )
 endif()
 
-if(MSVC)
-  if(KIWI_STATIC_WITHOUT_MT)
-    message(STATUS "Use /MD at kiwi_static")
-    add_library( "${PROJECT_NAME}_mt_static" STATIC
-      ${CORE_SRCS}
-      src/capi/kiwi_c.cpp
-      ${CPUINFO_OBJECTS_STATIC}
-    )
-
-    target_compile_options("${PROJECT_NAME}_mt_static" PUBLIC
-      /MT
-    )
-  else()
-    message(STATUS "Use /MT at kiwi_static")
-    target_compile_options("${PROJECT_NAME}_static" PUBLIC
-      /MT
-    )
-    target_compile_options("streamvbyte" PUBLIC
-      /MT
-    )
-  endif()
-
-  if(KIWI_BUILD_DYNAMIC)
-    target_compile_options("${PROJECT_NAME}" PUBLIC
-      /MT
-    )
-  endif()
-endif()
-
 if(UNIX AND NOT APPLE AND NOT ANDROID)
   target_link_libraries( "${PROJECT_NAME}_static"
     rt
@@ -363,21 +332,13 @@ endif()
 
 if(KIWI_BUILD_DYNAMIC)
   target_compile_definitions("${PROJECT_NAME}"
-    PUBLIC DLL_EXPORT=1
+    PRIVATE KIWI_EXPORTS
   )
 endif()
 
 if(KIWI_BUILD_TEST)
   add_subdirectory( third_party/googletest )
   add_subdirectory( test )
-  if(MSVC)
-    target_compile_options("gtest_main" PUBLIC
-      /MT
-    )
-    target_compile_options("gtest" PUBLIC
-      /MT
-    )
-  endif()
 endif()
 
 if(KIWI_JAVA_BINDING)

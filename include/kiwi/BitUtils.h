@@ -115,6 +115,14 @@ namespace kiwi
 		inline int ceilLog2(uint64_t v) { return 64 - countLeadingZeroes(v - 1); }
 
 
+		// For the SSE2 code paths: MSVC's __popcnt always emits POPCNT, which SSE2-only CPUs lack.
+		inline uint32_t popcountSoftware(uint32_t v)
+		{
+			v = v - ((v >> 1) & 0x55555555u);
+			v = (v & 0x33333333u) + ((v >> 2) & 0x33333333u);
+			return (((v + (v >> 4)) & 0x0F0F0F0Fu) * 0x01010101u) >> 24;
+		}
+
 		inline uint32_t popcount(uint32_t v)
 		{
 #if defined(__GNUC__)
