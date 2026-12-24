@@ -23,6 +23,14 @@ Upstream fixed UTF-8 model paths on Windows itself in v0.23.2; v0.22.2 had regre
 
 Studio loads `ModelType::cong` with the whole of `models/cong/base` from the same tag as the library. Take the directory as a set: the language model indexes into `sj.morph`, so a file from another version loads fine and analyzes badly, and `analyze()` throws without `nounchr.mdl`.
 
+### Releasing to ACE Studio
+
+`.github/workflows/ace-build.yml` builds one archive per platform on every push to an `ace/**` branch, with the library, the headers and the model together. To release:
+
+1. Raise `REVISION` in the workflow when the Kiwi version stays the same.
+2. Push the tag `ace-<version>-<revision>`. That run also uploads the archives to R2 and prints their SHA-256s.
+3. Set the version and both hashes in ACE Studio's `src/3rdparty/KiwiSDK/CMakeLists.txt`.
+
 ## Build Commands
 
 ### Prerequisites

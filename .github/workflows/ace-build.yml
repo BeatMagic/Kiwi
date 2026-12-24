@@ -1,0 +1,178 @@
+name: ACE Studio archives
+
+# Builds the archives ACE Studio's bootstrap downloads, one per platform: the shared
+# library in both configurations, its headers, and the model that belongs to it.
+# Pushing a tag ace-<version>-<revision> also publishes them. Publishing never
+# replaces an existing archive.
+on:
+  push:
+    branches: ['ace/**']
+    tags: ['ace-*']
+  pull_request:
+    branches: ['ace/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ace-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The fork does not mirror upstream's LFS objects.
+  LFS_URL: https://github.com/bab2min/Kiwi.git/info/lfs
+  # Raise when the Kiwi version stays the same.
+  REVISION: 1
+
+jobs:
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+        config: [RelWithDebInfo, Debug]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: brew list ninja >/dev/null 2>&1 || brew install ninja
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.config }} \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DKIWI_CPU_ARCH=${{ matrix.arch }} \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DKIWI_BUILD_CLI=OFF -DKIWI_BUILD_EVALUATOR=OFF -DKIWI_BUILD_MODEL_BUILDER=OFF
+          cmake --build build --target kiwi
+      - name: Upstream unit tests
+        if: matrix.arch == 'arm64' && matrix.config == 'RelWithDebInfo'
+        run: |
+          git config lfs.url "$LFS_URL"
+          git lfs pull
+          cmake --build build --target kiwi-test
+          build/test/kiwi-test
+      - name: Split the debug info out
+        run: |
+          mkdir -p stage
+          cp build/libkiwi.*.*.*.dylib stage/
+          dsymutil stage/*.dylib
+          strip -S stage/*.dylib
+          tar cf stage.tar -C stage .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage-macos-${{ matrix.arch }}-${{ matrix.config }}
+          path: stage.tar
+          retention-days: 3
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [RelWithDebInfo, Debug]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DKIWI_BUILD_CLI=OFF -DKIWI_BUILD_EVALUATOR=OFF -DKIWI_BUILD_MODEL_BUILDER=OFF
+          cmake --build build --config ${{ matrix.config }} --parallel --target kiwi
+      - name: Upstream unit tests
+        if: matrix.config == 'RelWithDebInfo'
+        run: |
+          git config lfs.url $env:LFS_URL
+          git lfs pull
+          cmake --build build --config RelWithDebInfo --parallel --target kiwi-test
+          .\build\test\RelWithDebInfo\kiwi-test.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage-windows-${{ matrix.config }}
+          path: |
+            build/${{ matrix.config }}/kiwi.dll
+            build/${{ matrix.config }}/kiwi.lib
+            build/${{ matrix.config }}/kiwi.pdb
+          if-no-files-found: error
+          retention-days: 3
+
+  package:
+    needs: [macos, windows]
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: in
+      - name: Package
+        run: |
+          git config lfs.url "$LFS_URL"
+          git lfs pull --include "models/cong/base/*"
+          version=$(sed -n 's/^project(kiwi VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "ace-$version-$REVISION" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, the build is ace-$version-$REVISION"
+            exit 1
+          fi
+          mkdir dist
+          for platform in macos windows; do
+            name="kiwi-$version-$REVISION-$platform"
+            mkdir -p "$name/lib/release" "$name/lib/debug" "$name/licenses"
+            cp -R include "$name/"
+            cp -R models/cong/base "$name/model"
+            cp LICENSE NOTICE "$name/licenses/"
+            for variant in release:RelWithDebInfo debug:Debug; do
+              lib="$name/lib/${variant%%:*}"; config="${variant##*:}"
+              if [ "$platform" = windows ]; then
+                cp in/stage-windows-"$config"/* "$lib/"
+                continue
+              fi
+              dylib="libkiwi.$version.dylib"
+              for arch in arm64 x86_64; do
+                mkdir -p "thin/$config/$arch"
+                tar xf "in/stage-macos-$arch-$config/stage.tar" -C "thin/$config/$arch"
+              done
+              lipo -create thin/"$config"/*/"$dylib" -output "$lib/$dylib"
+              codesign --force --sign - "$lib/$dylib"
+              cp -R "thin/$config/arm64/$dylib.dSYM" "$lib/"
+              dwarf="$dylib.dSYM/Contents/Resources/DWARF/$dylib"
+              lipo -create thin/"$config"/*/"$dwarf" -output "$lib/$dwarf"
+              ln -s "$dylib" "$lib/libkiwi.0.dylib"
+              ln -s libkiwi.0.dylib "$lib/libkiwi.dylib"
+            done
+            COPYFILE_DISABLE=1 tar cf - "$name" | xz -T0 -6 > "dist/$name.tar.xz"
+          done
+          cd dist && shasum -a 256 *.tar.xz | tee SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archives
+          path: dist/*
+          compression-level: 0
+          retention-days: 14
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: archives
+          path: dist
+      - name: Upload
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS
+          for f in *.tar.xz; do
+            aws s3api put-object --endpoint-url "$ENDPOINT" --bucket "$BUCKET" \
+              --key "kiwi/$f" --body "$f" --content-type application/x-xz --if-none-match '*'
+          done
+          cat SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
