@@ -127,9 +127,12 @@ namespace kiwi
 				(*copyConstruct)(this, other);
 			}
 
+			// `vec` is alive only while `destruct` is set
 			ErasedVector(ErasedVector&& other)
 			{
-				std::swap(vec, other.vec);
+				if (!other.destruct) return;
+				new (&vec) Vector<char>{ std::move(other.vec) };
+				std::destroy_at(&other.vec);
 				std::swap(destruct, other.destruct);
 				std::swap(copyConstruct, other.copyConstruct);
 			}
@@ -143,9 +146,9 @@ namespace kiwi
 
 			ErasedVector& operator=(ErasedVector&& other)
 			{
-				std::swap(vec, other.vec);
-				std::swap(destruct, other.destruct);
-				std::swap(copyConstruct, other.copyConstruct);
+				if (this == &other) return *this;
+				this->~ErasedVector();
+				new (this) ErasedVector{ std::move(other) };
 				return *this;
 			}
 
