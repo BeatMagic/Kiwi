@@ -734,8 +734,19 @@ public:
 	inline static thread_local Vector<uint32_t> nsToPos, posToNs;
 	inline static thread_local Vector<KGraphNode> out;
 	inline static thread_local Vector<TypoGraphNode> typoGraph;
-	inline static thread_local Vector<Vector<SearchState<false>>> _searchStates;
-	inline static thread_local Vector<FormCandidate2<false>> _candidates;
+	// One buffer per element type: a vector of one type must not grow as a vector of another.
+	template<bool lengtheningTypoTolerant>
+	static Vector<Vector<SearchState<lengtheningTypoTolerant>>>& searchStatesBuffer()
+	{
+		static thread_local Vector<Vector<SearchState<lengtheningTypoTolerant>>> buffer;
+		return buffer;
+	}
+	template<bool lengtheningTypoTolerant>
+	static Vector<FormCandidate2<lengtheningTypoTolerant>>& candidatesBuffer()
+	{
+		static thread_local Vector<FormCandidate2<lengtheningTypoTolerant>> buffer;
+		return buffer;
+	}
 	// 자모 편집 오타 후보 (끝, 시작, 형태). 위치는 공백을 뺀 위치이고 (끝, 시작, 형태) 순으로 정렬됨
 	inline static thread_local Vector<tuple<uint32_t, uint32_t, const Form*>> fuzzyCands;
 	// 끝 위치별 fuzzyCands의 [first, second). 노드로 넣고 나면 empty(first = second)로 둠
@@ -1117,7 +1128,7 @@ public:
 		size_t unkFormStartNsPos, size_t lastSpaceBoundaryNsPos, float typoCost,
 		uint8_t startContinualTypoIdx, uint8_t endContinualTypoIdx)
 	{
-		auto& candidates = reinterpret_cast<Vector<FormCandidate2<lengtheningTypoTolerant>>&>(_candidates);
+		auto& candidates = candidatesBuffer<lengtheningTypoTolerant>();
 		for (const auto& cand : candidates)
 		{
 			const size_t nBegin = cand.getStartPos(endPosition) + startPosOffset;
@@ -1177,7 +1188,7 @@ public:
 		{
 			return;
 		}
-		auto& candidates = reinterpret_cast<Vector<FormCandidate2<lengtheningTypoTolerant>>&>(_candidates);
+		auto& candidates = candidatesBuffer<lengtheningTypoTolerant>();
 		char32_t prevChr = state.lastChr;
 		POSTag lastChrType = prevChr ? identifySpecialChr(prevChr) : POSTag::unknown;
 		ScriptType lastScriptType = prevChr ? chr2ScriptType(prevChr) : ScriptType::unknown;
@@ -1606,7 +1617,7 @@ public:
 	void search(const utils::FrozenTrie<kchar_t, const Form*>& trie, size_t startOffset)
 	{
 		const size_t totEndPos = nsToPos.back() + 1;
-		auto& searchStates = reinterpret_cast<Vector<Vector<SearchState<lengtheningTypoTolerant>>>&>(_searchStates);
+		auto& searchStates = searchStatesBuffer<lengtheningTypoTolerant>();
 		searchStates.resize(typoGraph.size());
 		searchStates[0].emplace_back(trie.root());
 		for (size_t i = 1; i < typoGraph.size(); ++i)

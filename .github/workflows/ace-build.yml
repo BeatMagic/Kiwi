@@ -99,7 +99,7 @@ jobs:
           done
           failed=0
           for i in 0 1 2 3; do
-            wait "${pids[$i]}" || { failed=1; echo "shard $i failed"; }
+            wait "${pids[$i]}" || { code=$?; failed=1; echo "shard $i exited with $code"; }
             grep -E 'Failure|error:|FAILED|PASSED' "shard-$i.log" || true
             tail -n 5 "shard-$i.log"
           done
