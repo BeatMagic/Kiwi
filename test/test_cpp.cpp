@@ -900,7 +900,7 @@ TEST(KiwiCpp, HSDatasetUnlikelihoods)
 	uint32_t restLmCnt;
 
 	const size_t numWorkers = 4;
-	auto dataset = kw.makeHSDataset(data, batchSize, 0, windowSize, numWorkers, HSDatasetOption{ 0., 0.01, 0.12, 0.05, 0.05, 999999 });
+	auto dataset = kw.makeHSDataset(data, batchSize, 0, windowSize, numWorkers, HSDatasetOption{ 0., 0.01, 0.12, 0.05, 0.05, 0., 0., 1., 999999 });
 	for (size_t i = 0; i < 2; ++i)
 	{
 		size_t totalBatchCnt = 0, totalTokenCnt = 0, s;
